@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src data: blob:; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Contact Atlas · Protein structure explorer</title>
+<style>
+  :root {
+    color-scheme: light;
+    --paper:#f2f1eb; --panel:#fbfaf6; --ink:#1c302e; --muted:#526660; --edge:#d6dad1;
+    --scene:#112427; --light:#eaf6ed; --mint:#90dcc4; --amber:#fac17e; --near:#f4e8a1;
+    --sans:Inter,"Segoe UI",system-ui,sans-serif; --mono:"IBM Plex Mono",Consolas,monospace;
+  }
+  *,*::before,*::after {box-sizing:border-box}
+  body {margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 var(--sans)}
+  button {font:inherit;cursor:pointer;color:inherit}
+  button:disabled {cursor:default}
+  button:focus-visible {outline:2px solid #278575;outline-offset:3px}
+  [hidden] {display:none!important}
+  .wrap {width:min(1500px,calc(100% - 72px));margin-inline:auto}
+  .mast {border-bottom:1px solid var(--edge)}
+  .mast .wrap {height:59px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+  .brand {display:flex;align-items:center;gap:10px;font-weight:750;font-size:15px;letter-spacing:-.025em}
+  .mark {display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#204239;color:#e2f7e9;font-size:23px;line-height:1}
+  .mast-meta,.eyebrow,.code,.model-id,.view-meta,.distance,.footer {font-family:var(--mono)}
+  .mast-meta,.eyebrow,.view-meta {font-size:11px;letter-spacing:.1em;text-transform:uppercase}
+  .mast-meta {color:var(--muted);text-align:right}
+  .intro {display:flex;align-items:end;justify-content:space-between;gap:24px;padding:29px 0 24px}
+  .eyebrow {color:#456459;font-weight:700;margin:0 0 4px}
+  h1 {font:normal clamp(40px,5vw,68px)/.98 "Instrument Serif",Georgia,serif;letter-spacing:-.065em;margin:0}
+  .intro p:last-child {margin:9px 0 0;color:var(--muted);font-size:13px}
+  .structures {display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:5px;border:1px solid var(--edge);border-radius:10px;background:#e8ebe3}
+  .structure {display:block;min-width:108px;text-align:left;border:1px solid transparent;border-radius:6px;background:transparent;padding:9px 11px;color:#465c54}
+  .structure:hover {background:#f5f5ef}
+  .structure[aria-pressed="true"] {background:#23453c;color:#f0f8ef;box-shadow:0 2px 4px #12282122}
+  .model-id {font-weight:700;font-size:13px;display:block;letter-spacing:.055em}
+  .structure small {font-size:11px;display:block;margin-top:2px}
+  .workspace {display:grid;grid-template-columns:minmax(0,1fr) 345px;gap:14px;align-items:start}
+  .view {min-width:0;overflow:hidden;border-radius:11px;border:1px solid #263f3e;color:var(--light);background:var(--scene)}
+  .view-head {display:flex;align-items:center;justify-content:space-between;gap:14px;padding:15px 19px;border-bottom:1px solid #314746}
+  .view-head h2 {font-size:18px;margin:1px 0 0;line-height:1.25;letter-spacing:-.025em}
+  .view-meta {color:#abc9bd;margin:0}
+  .view-chain {border:1px solid #3d5854;border-radius:4px;padding:4px 8px;white-space:nowrap}
+  .stage {height:clamp(390px,calc(100vh - 382px),600px);position:relative;isolation:isolate;background:#162f31}
+  .stage::after {content:"";position:absolute;z-index:1;inset:0;opacity:.52;pointer-events:none;background:
+    radial-gradient(circle,#7faaa553 1px,transparent 1px) 8px 8px/24px 24px;mask-image:radial-gradient(ellipse,transparent 33%,#000 100%)}
+  #scene,#labels {position:absolute;inset:0}
+  #scene {cursor:grab;touch-action:none}
+  #scene:active {cursor:grabbing}
+  #labels {pointer-events:none;z-index:2}
+  .label {position:absolute;pointer-events:auto;white-space:nowrap;border:1px solid var(--tag);border-radius:4px;
+    background:#102528f2;color:var(--tag);padding:2px 5px;font:700 11px/16px var(--mono);box-shadow:0 2px 8px #0719199c}
+  .label:hover,.label.selected {background:var(--tag);color:#122a28;z-index:2}
+  .label::before {content:"";position:absolute;pointer-events:none;top:var(--stem-y);left:var(--stem-x);
+    width:var(--stem-length);border-top:1px solid var(--tag);opacity:.62;transform:rotate(var(--stem-angle));transform-origin:left center}
+  .view-actions {position:absolute;z-index:4;top:12px;right:12px;display:flex;gap:5px}
+  .view-actions button,.dismiss {background:#172f31;color:#eaf6ed;border:1px solid #4d6763;border-radius:5px;padding:5px 9px;font-size:12px}
+  .view-actions button:hover,.dismiss:hover {background:#315250}
+  .view-actions button[aria-pressed="true"] {background:#c2e5d5;color:#19352e;border-color:#c2e5d5}
+  .view-actions button:disabled {opacity:.45}
+  .view-foot {min-height:48px;border-top:1px solid #314746;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .legend {display:flex;gap:6px 14px;flex-wrap:wrap}
+  .legend span {display:inline-flex;gap:6px;align-items:center;font-size:11px;color:#e2f1e9}
+  .dot {display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--swatch);flex:none}
+  .legend .contact .dot {background:transparent;border:2px solid var(--near);border-radius:2px}
+  .gesture {font-size:11px;color:#b6cfca}
+  .notice {position:absolute;left:13px;top:13px;z-index:4;color:#e8f7ee;background:#162f32;border:1px solid #4d6763;border-radius:5px;padding:6px 10px;font-size:12px}
+  .notice[data-error="true"] {max-width:calc(100% - 26px);color:#fff;background:#773b33}
+  .popup {position:absolute;bottom:12px;left:12px;z-index:4;background:#152f32f7;border:1px solid #607971;border-radius:6px;padding:9px 10px;max-width:calc(100% - 24px);box-shadow:0 5px 15px #11242688}
+  .popup-head {display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .popup strong {font-family:var(--mono);font-size:13px}
+  .popup .distance {color:var(--near);font-size:17px;font-weight:700;white-space:nowrap}
+  .dismiss {padding:0 6px;font-size:17px;line-height:20px}
+  .popup p {margin:3px 0 0;color:#c1ded4;font-size:11px}
+  .side {min-width:0;border:1px solid var(--edge);border-radius:11px;background:var(--panel);overflow:hidden}
+  .side section {padding:14px 15px}
+  .side section+section {border-top:1px solid var(--edge)}
+  .side h2 {margin:0;font-size:16px;letter-spacing:-.025em}
+  .section-head {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+  .section-head small,.micro {color:var(--muted);font-size:11px}
+  fieldset {margin:0;padding:0;border:0;min-width:0}
+  fieldset+fieldset {margin-top:9px}
+  fieldset legend {padding:0;font-size:12px;font-weight:700;margin-bottom:4px}
+  .tools {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+  .chip,.filter {background:#f5f5ee;border:1px solid #d4dbd1;border-radius:5px;padding:5px 3px;font-size:11px;min-height:29px;white-space:nowrap}
+  .chip:hover,.filter:hover {border-color:#799489;background:#eaf0e8}
+  .chip[aria-pressed="true"],.filter[aria-pressed="true"] {background:#d9ece1;border-color:#78a394;color:#194639;font-weight:700}
+  .switch {display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted);cursor:pointer}
+  input[type=checkbox] {accent-color:#2d7161;width:14px;height:14px;margin:0}
+  .contact-sub {display:flex;align-items:center;justify-content:space-between;gap:7px;margin:0 0 7px}
+  .filters {display:flex;gap:4px}
+  .filter {min-height:24px;padding:2px 7px}
+  #contact-count {font-size:11px;color:var(--muted);line-height:1.2}
+  .records {max-height:clamp(172px,calc(100vh - 654px),315px);overflow:auto;scrollbar-color:#a3b8ad transparent;padding:0 4px 0 0;scrollbar-width:thin}
+  .record {display:grid;grid-template-columns:13px 1fr auto;align-items:center;gap:5px;width:100%;background:none;border:0;border-top:1px solid #e3e6de;padding:5px 4px;text-align:left;font-size:11px}
+  .record:hover,.record[aria-pressed="true"] {background:#e8f0e6}
+  .record[aria-pressed="true"] {box-shadow:inset 2px 0 #438475}
+  .record .code {font-weight:700;font-size:12px}
+  .record .chain {color:var(--muted);margin-left:7px;font-size:11px}
+  .record .distance {color:#325749;font-variant-numeric:tabular-nums}
+  .side section.note {padding-block:11px;color:var(--muted);font-size:11px}
+  .note p {margin:0}
+  .footer {color:#516860;font-size:11px;padding:11px 0 16px;display:flex;justify-content:space-between;gap:12px}
+  @media (max-width:1070px) {.wrap{width:calc(100% - 40px)}.workspace{grid-template-columns:minmax(0,1fr) 315px}.structure{min-width:90px}}
+  @media (max-width:800px) {
+    .wrap{width:calc(100% - 28px)}.intro{display:grid;gap:15px;padding:20px 0 15px}.workspace{grid-template-columns:1fr}
+    .stage{height:clamp(340px,58vh,560px)}.side{display:grid;grid-template-columns:1fr 1fr}.side section+section{border-top:0;border-left:1px solid var(--edge)}
+    .side section.note{grid-column:1/-1;border-left:0;border-top:1px solid var(--edge)}.records{max-height:195px}
+  }
+  @media (max-width:500px) {
+    .mast .wrap {height:47px}.mast-meta{font-size:9px;letter-spacing:.025em}.mark{width:24px;height:24px;font-size:18px}
+    .view-head{padding:10px 11px}.view-head h2{font-size:16px}.view-chain{font-size:9px}.stage{height:390px}
+    .view-foot{padding:8px 10px}.legend{column-gap:8px}.gesture{font-size:10px}.view-actions{right:8px;top:8px}.view-actions button{min-height:34px}
+    .side{display:block}.side section+section{border-left:0;border-top:1px solid var(--edge)}.chip{min-height:35px}.record{min-height:32px}
+    .footer{flex-wrap:wrap}.footer span:last-child{white-space:normal}
+  }
+</style>
+</head>
+<body>
+<header class="mast"><div class="wrap">
+  <div class="brand"><span class="mark" aria-hidden="true">✳</span> Contact Atlas</div>
+  <span class="mast-meta">JLU-CP 2027 · Dry Lab Task 2</span>
+</div></header>
+<main class="wrap">
+  <div class="intro">
+    <div><p class="eyebrow">Protein structure explorer</p><h1>Molecular contacts</h1>
+      <p>Inspect three crystal structures by heavy-atom distance.</p></div>
+    <nav id="structures" class="structures" aria-label="Choose PDB structure">
+      <button class="structure" data-id="1EMA" type="button" aria-pressed="true"><span class="model-id">1EMA</span><small>GFP</small></button>
+      <button class="structure" data-id="1M17" type="button" aria-pressed="false"><span class="model-id">1M17</span><small>EGFR</small></button>
+      <button class="structure" data-id="1BRS" type="button" aria-pressed="false"><span class="model-id">1BRS</span><small>Barnase–barstar</small></button>
+    </nav>
+  </div>
+  <div class="workspace">
+    <section class="view" aria-labelledby="model-title">
+      <div class="view-head"><div><p class="view-meta" id="model-meta">1EMA · Chromophore pocket</p><h2 id="model-title">Green fluorescent protein</h2></div>
+        <span class="view-meta view-chain" id="model-chain">Chain A</span></div>
+      <div class="stage" id="stage">
+        <div id="scene" aria-label="Interactive three-dimensional molecular structure"></div>
+        <div id="labels" aria-label="Contact residue labels"></div>
+        <div class="view-actions" aria-label="Camera controls">
+          <button id="focus" type="button" title="Zoom to the interaction site">Site view</button>
+          <button id="reset" type="button" title="Fit the complete structure">Reset</button>
+          <button id="spin" type="button" aria-pressed="false" title="Toggle automatic rotation">Spin</button>
+        </div>
+        <div class="notice" id="notice" role="status">Loading structure…</div>
+        <div class="popup" id="popup" role="status" hidden>
+          <div class="popup-head"><strong id="picked"></strong><span class="distance" id="minimum"></span><button class="dismiss" id="dismiss" type="button" aria-label="Clear residue selection">×</button></div>
+          <p id="pair"></p>
+        </div>
+        <noscript><p class="notice" data-error="true">Enable JavaScript to open the molecular viewer.</p></noscript>
+      </div>
+      <div class="view-foot"><div id="legend" class="legend"></div><span class="gesture">Drag to rotate · Scroll or pinch to zoom</span></div>
+    </section>
+    <aside class="side" aria-label="Structure controls and contact residues">
+      <section aria-labelledby="styles-title">
+        <div class="section-head"><h2 id="styles-title">Representation</h2><small>Combine layers</small></div>
+        <fieldset><legend id="primary-name">GFP · Chain A</legend><div class="tools" id="primary-styles"></div></fieldset>
+        <fieldset><legend id="partner-name">Chromophore · CRO</legend><div class="tools" id="partner-styles"></div></fieldset>
+        <p class="micro" style="margin:7px 0 0" id="style-help">Keep at least one layer on per component.</p>
+      </section>
+      <section aria-labelledby="contacts-title">
+        <div class="section-head"><h2 id="contacts-title">Contact residues</h2><label class="switch"><input id="show-labels" type="checkbox" checked> Labels</label></div>
+        <div class="contact-sub"><span id="contact-count" aria-live="polite"></span><div class="filters" id="filters" aria-label="Filter contacts by chain" hidden>
+          <button class="filter" type="button" data-chain="" aria-pressed="true">Both</button>
+          <button class="filter" type="button" data-chain="A" aria-pressed="false">A</button>
+          <button class="filter" type="button" data-chain="D" aria-pressed="false">D</button>
+        </div></div>
+        <div id="records" class="records" role="group" aria-label="Contacts in order of minimum distance"></div>
+      </section>
+      <section class="note"><p id="method">Contact cutoff ≤ 5 Å. Pick a residue to see its closest heavy-atom pair.</p></section>
+    </aside>
+  </div>
+</main>
+<footer class="wrap footer"><span>RCSB PDB coordinates · 3Dmol.js 2.5.5</span><span>Standalone viewer · No connection required</span></footer>
+<!--
+VENDOR_LICENSE
+-->
+<script>/* VENDOR_SCRIPT */</script>
+<script type="application/json" id="structure-data">/* STRUCTURE_DATA */</script>
+<script>/* APPLICATION */</script>
+</body>
+</html>
